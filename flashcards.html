@@ -81,7 +81,7 @@
     .fc-back{font-size:.8125rem;color:var(--text-s)}
     .fc-meta{display:flex;align-items:center;gap:.5rem;margin-top:.375rem;flex-wrap:wrap}
     .fc-acts{display:flex;gap:.25rem;flex-shrink:0}
-    .fc-thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;flex-shrink:0}
+    .fc-thumb{width:44px;height:44px;object-fit:contain;border-radius:6px;flex-shrink:0;background:#f3f4f6}
 
     /* Study */
     .study-view{display:flex;flex-direction:column;align-items:center;padding:2rem 1rem;min-height:calc(100vh - 120px)}
@@ -100,8 +100,8 @@
     .flip-hint{margin-top:.875rem;font-size:.72rem;opacity:.45}
     /* Fiszka z obrazem – układ poziomy */
     .flip-front.has-img{flex-direction:row;padding:0;align-items:stretch}
-    .flip-img-side{width:42%;flex-shrink:0;overflow:hidden;border-radius:14px 0 0 14px}
-    .flip-img-side img{width:100%;height:100%;object-fit:cover;display:block}
+    .flip-img-side{width:42%;flex-shrink:0;overflow:hidden;border-radius:14px 0 0 14px;background:#f3f4f6;display:flex;align-items:center;justify-content:center}
+    .flip-img-side img{width:100%;height:100%;object-fit:contain;display:block}
     .flip-q-side{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;text-align:center;overflow:hidden}
 
     .rating{display:flex;gap:.75rem;flex-wrap:wrap;justify-content:center;animation:fadeUp .25s ease}
@@ -622,7 +622,7 @@ function doPrint(catId,scope,cpp=8){
       return`<div style="height:${cardH};border:2px solid #333;border-radius:8px;display:flex;overflow:hidden;position:relative">
         ${num}
         <div style="width:38%;flex-shrink:0;overflow:hidden;border-right:1px solid #e5e7eb">
-          <img src="${h(c.image)}" style="width:100%;height:100%;object-fit:cover;display:block">
+          <img src="${h(c.image)}" style="width:100%;height:100%;object-fit:contain;display:block;background:#f3f4f6">
         </div>
         <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:.5rem .625rem;overflow:hidden">
           <div style="font-size:${lblSz};font-weight:700;text-transform:uppercase;color:#aaa;margin-bottom:.2rem;letter-spacing:.04em">Pytanie</div>
