@@ -98,6 +98,11 @@
     .flip-txt{font-size:1.375rem;font-weight:600;line-height:1.3}
     .flip-img{max-height:90px;max-width:100%;object-fit:contain;border-radius:8px;margin-bottom:.625rem;flex-shrink:0}
     .flip-hint{margin-top:.875rem;font-size:.72rem;opacity:.45}
+    /* Fiszka z obrazem – układ poziomy */
+    .flip-front.has-img{flex-direction:row;padding:0;align-items:stretch}
+    .flip-img-side{width:42%;flex-shrink:0;overflow:hidden;border-radius:14px 0 0 14px}
+    .flip-img-side img{width:100%;height:100%;object-fit:cover;display:block}
+    .flip-q-side{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;text-align:center;overflow:hidden}
 
     .rating{display:flex;gap:.75rem;flex-wrap:wrap;justify-content:center;animation:fadeUp .25s ease}
     @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
@@ -397,14 +402,20 @@ function vStudy(){
         </div>
         <div class="flip-card" data-a="flip">
           <div class="flip-inner${ST.flipped?' flipped':''}">
-            <div class="flip-face flip-front">
-              <div class="flip-lbl">Pytanie</div>
-              <div class="flip-txt">${h(card.front)}</div>
-              <div class="flip-hint">Kliknij lub naciśnij Spację</div>
+            <div class="flip-face flip-front${card.image?' has-img':''}">
+              ${card.image
+                ?`<div class="flip-img-side"><img src="${h(card.image)}" alt=""></div>
+                  <div class="flip-q-side">
+                    <div class="flip-lbl">Pytanie</div>
+                    <div class="flip-txt">${h(card.front)}</div>
+                    <div class="flip-hint">Kliknij lub naciśnij Spację</div>
+                  </div>`
+                :`<div class="flip-lbl">Pytanie</div>
+                  <div class="flip-txt">${h(card.front)}</div>
+                  <div class="flip-hint">Kliknij lub naciśnij Spację</div>`}
             </div>
             <div class="flip-face flip-back">
               <div class="flip-lbl" style="color:rgba(255,255,255,.65)">Odpowiedź</div>
-              ${card.image?`<img src="${h(card.image)}" class="flip-img" alt="">`:''}
               <div class="flip-txt">${h(card.back)}</div>
             </div>
           </div>
@@ -495,16 +506,32 @@ function renderModal(){
 
   else if(S.modal==='print'){
     const cat=DB.getCat(S.catId);
+    const total=DB.getByCat(S.catId).length;
+    const unlearned=DB.getByCat(S.catId).filter(c=>c.status!=='learned').length;
     inner=`
       <div class="modal-hd"><div class="modal-title">Drukuj fiszki</div><button class="modal-x" data-a="close">✕</button></div>
       <div class="modal-body">
         <div class="info-box">
-          Drukuje <strong>dwie strony</strong>: pytania i odpowiedzi. Przy drukowaniu dwustronnym obróć papier wzdłuż <strong>krótszej krawędzi</strong> – karty będą właściwie dopasowane po przycięciu.
+          Drukuje <strong>dwie strony na grupę</strong>: pytania + odpowiedzi z lustrzanym układem.<br>
+          Drukuj <strong>dwustronnie</strong>, obróć papier wzdłuż <strong>krótszej krawędzi</strong>, a następnie przytnij.
         </div>
-        <p style="margin-bottom:1rem;font-weight:500">Kategoria: <strong>${h(cat?.name)}</strong></p>
-        <div style="display:flex;flex-direction:column;gap:.75rem">
-          <button class="btn btn-p" data-a="do-print" data-scope="all">${ic.print} Drukuj wszystkie fiszki</button>
-          <button class="btn btn-s" data-a="do-print" data-scope="unlearned">${ic.print} Drukuj tylko nieopanowane</button>
+        <div class="fg">
+          <label class="flbl">Liczba fiszek na stronę</label>
+          <div style="display:flex;gap:.625rem">
+            <label style="flex:1;display:flex;align-items:center;gap:.625rem;padding:.75rem;border:2px solid var(--primary);border-radius:8px;cursor:pointer;background:var(--primary-light)">
+              <input type="radio" name="cpp" value="8" checked>
+              <span><strong>8 fiszek</strong><br><small style="color:var(--text-s)">4 wiersze, większe</small></span>
+            </label>
+            <label style="flex:1;display:flex;align-items:center;gap:.625rem;padding:.75rem;border:2px solid var(--border);border-radius:8px;cursor:pointer" id="lbl-12">
+              <input type="radio" name="cpp" value="12">
+              <span><strong>12 fiszek</strong><br><small style="color:var(--text-s)">6 wierszy, mniejsze</small></span>
+            </label>
+          </div>
+        </div>
+        <p style="margin-bottom:.875rem;font-weight:500">Kategoria: <strong>${h(cat?.name)}</strong></p>
+        <div style="display:flex;flex-direction:column;gap:.625rem">
+          <button class="btn btn-p" data-a="do-print" data-scope="all">${ic.print} Wszystkie fiszki (${total})</button>
+          <button class="btn btn-s" data-a="do-print" data-scope="unlearned" ${!unlearned?'disabled':''}>${ic.print} Tylko nieopanowane (${unlearned})</button>
         </div>
       </div>`;
   }
@@ -552,41 +579,108 @@ function go(v,opts={}){
   S.modal=null;S.editId=null;S.delTarget=null;
 }
 
-// ── PRINT (dwustronna: pytania str.1 + odpowiedzi str.2 z lustrzanym układem) ──
-function doPrint(catId,scope){
+// ── PRINT – sztywna paginacja, wybór cpp (8 lub 12 na stronę) ──────────────
+function doPrint(catId,scope,cpp=8){
   const cat=DB.getCat(catId);
   let cards=DB.getByCat(catId);
   if(scope==='unlearned')cards=cards.filter(c=>c.status!=='learned');
   if(!cards.length){toast('Brak fiszek do druku');return}
 
-  // Strona 2: kolumny zamienione w parach (lustro dla druku dwustronnego, obrót wzdłuż krótszej krawędzi)
-  const backCards=[];
-  for(let i=0;i<cards.length;i+=2){
-    backCards.push(cards[i+1]||null); // lewa pozycja str.2 ← prawa pozycja str.1
-    backCards.push(cards[i]);          // prawa pozycja str.2 ← lewa pozycja str.1
-  }
+  // Wysokości kart dopasowane do A4 (marginesy 1.2cm, nagłówek ~1.1cm, stopka ~0.45cm)
+  // Dostępna wysokość ≈ 25.1cm; uwzględniamy odstępy między wierszami (gap 0.4cm)
+  const rows=cpp/2;
+  const gapTotal=(rows-1)*0.4;
+  const cardH=cpp===8
+    ? ((25.1-gapTotal)/rows).toFixed(2)+'cm'   // ≈ 5.98cm
+    : ((24.3-gapTotal)/rows).toFixed(2)+'cm';   // ≈ 3.72cm
+  const fSz=cpp===8?'1rem':'.8125rem';
+  const lblSz=cpp===8?'.6rem':'.55rem';
+  const date=new Date().toLocaleDateString('pl-PL');
 
-  const cellStyle=`border:2px solid #333;border-radius:8px;padding:.875rem;height:5cm;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:relative`;
-  const numStyle=`position:absolute;top:.375rem;right:.5rem;font-size:.625rem;color:#bbb;font-weight:600`;
+  // Podziel na strony po cpp kart
+  const pagesFront=[];
+  for(let i=0;i<cards.length;i+=cpp) pagesFront.push(cards.slice(i,i+cpp));
 
-  const frontPage=cards.map((c,i)=>`
-    <div style="${cellStyle}">
-      <div style="${numStyle}">#${i+1}</div>
-      <div style="font-size:.6rem;font-weight:700;text-transform:uppercase;color:#999;margin-bottom:.375rem;letter-spacing:.05em">Pytanie</div>
-      <div style="font-size:1.0625rem;font-weight:600;line-height:1.35">${h(c.front)}</div>
-    </div>`).join('');
+  // Buduj tablice odpowiedzi z lustrzanym układem kolumn + śledź oryginalne indeksy
+  const pagesBack=pagesFront.map((page,pi)=>{
+    const base=pi*cpp;
+    const padded=[...page];
+    while(padded.length<cpp)padded.push(null);
+    const back=[];
+    for(let i=0;i<padded.length;i+=2){
+      back.push({card:padded[i+1]||null, origIdx:padded[i+1]?base+i+1:null});
+      back.push({card:padded[i]||null,   origIdx:padded[i]  ?base+i  :null});
+    }
+    return back;
+  });
 
-  const backPage=backCards.map((c,i)=>{
-    if(!c)return`<div style="${cellStyle};border-color:#ddd;background:#fafafa"></div>`;
-    // Numer odpowiadający karcie: jeśli i jest parzyste → i+1 (lewa poz = prawa str.1), jeśli nieparzyste → i (prawa poz = lewa str.1)
-    const originalIdx=i%2===0?i+1:i-1;
-    return`<div style="${cellStyle}">
-      <div style="${numStyle}">#${originalIdx+1}</div>
-      <div style="font-size:.6rem;font-weight:700;text-transform:uppercase;color:#999;margin-bottom:.375rem;letter-spacing:.05em">Odpowiedź</div>
-      ${c.image?`<img src="${h(c.image)}" style="max-height:1.75cm;max-width:100%;object-fit:contain;border-radius:5px;margin-bottom:.375rem;align-self:flex-start">`:''}
-      <div style="font-size:1rem;color:#1f2937;line-height:1.35">${h(c.back)}</div>
+  // Renderuj kartę-pytanie (przód)
+  const rFront=(c,idx)=>{
+    if(!c)return`<div style="height:${cardH};border:2px dashed #e5e7eb;border-radius:8px;background:#fafafa"></div>`;
+    const num=`<div style="position:absolute;top:.25rem;right:.4rem;font-size:.5rem;color:#ccc;font-weight:700">#${idx+1}</div>`;
+    if(c.image){
+      return`<div style="height:${cardH};border:2px solid #333;border-radius:8px;display:flex;overflow:hidden;position:relative">
+        ${num}
+        <div style="width:38%;flex-shrink:0;overflow:hidden;border-right:1px solid #e5e7eb">
+          <img src="${h(c.image)}" style="width:100%;height:100%;object-fit:cover;display:block">
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:.5rem .625rem;overflow:hidden">
+          <div style="font-size:${lblSz};font-weight:700;text-transform:uppercase;color:#aaa;margin-bottom:.2rem;letter-spacing:.04em">Pytanie</div>
+          <div style="font-size:${fSz};font-weight:600;line-height:1.3;overflow:hidden">${h(c.front)}</div>
+        </div>
+      </div>`;
+    }
+    return`<div style="height:${cardH};border:2px solid #333;border-radius:8px;display:flex;flex-direction:column;justify-content:center;padding:.5rem .75rem;position:relative;overflow:hidden">
+      ${num}
+      <div style="font-size:${lblSz};font-weight:700;text-transform:uppercase;color:#aaa;margin-bottom:.2rem;letter-spacing:.04em">Pytanie</div>
+      <div style="font-size:${fSz};font-weight:600;line-height:1.3;overflow:hidden">${h(c.front)}</div>
     </div>`;
-  }).join('');
+  };
+
+  // Renderuj kartę-odpowiedź (tył)
+  const rBack=({card:c,origIdx})=>{
+    if(!c)return`<div style="height:${cardH};border:2px dashed #e5e7eb;border-radius:8px;background:#fafafa"></div>`;
+    const num=origIdx!=null?`<div style="position:absolute;top:.25rem;right:.4rem;font-size:.5rem;color:#ccc;font-weight:700">#${origIdx+1}</div>`:'';
+    return`<div style="height:${cardH};border:2px solid #333;border-radius:8px;display:flex;flex-direction:column;justify-content:center;padding:.5rem .75rem;position:relative;overflow:hidden">
+      ${num}
+      <div style="font-size:${lblSz};font-weight:700;text-transform:uppercase;color:#aaa;margin-bottom:.2rem;letter-spacing:.04em">Odpowiedź</div>
+      <div style="font-size:${fSz};color:#1f2937;line-height:1.3;overflow:hidden">${h(c.back)}</div>
+    </div>`;
+  };
+
+  const totalPages=pagesFront.length*2;
+  let html='';
+
+  pagesFront.forEach((page,pi)=>{
+    const base=pi*cpp;
+    const back=pagesBack[pi];
+    const isFirst=pi===0;
+
+    // --- Strona pytań ---
+    html+=`${isFirst?'':'<div style="page-break-before:always"></div>'}
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:.3cm;border-bottom:2px solid #333;margin-bottom:.4cm">
+        <div style="font-size:.8125rem;font-weight:700">📖 ${h(cat?.name||'')} — Pytania${scope==='unlearned'?' (nieopanowane)':''}</div>
+        <div style="font-size:.65rem;color:#666">Strona ${pi*2+1}/${totalPages} &bull; ${cpp}/str. &bull; ${date}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4cm">
+        ${page.map((c,i)=>rFront(c,base+i)).join('')}
+        ${Array(cpp-page.length).fill(0).map(()=>`<div style="height:${cardH}"></div>`).join('')}
+      </div>
+      <div style="margin-top:.35cm;text-align:center;font-size:.55rem;color:#bbb">Drukuj dwustronnie — obróć papier wzdłuż KRÓTSZEJ krawędzi — następnie przytnij</div>
+    </div>`;
+
+    // --- Strona odpowiedzi (zawsze nowa strona) ---
+    html+=`<div style="page-break-before:always">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:.3cm;border-bottom:2px solid #333;margin-bottom:.4cm">
+        <div style="font-size:.8125rem;font-weight:700">📖 ${h(cat?.name||'')} — Odpowiedzi</div>
+        <div style="font-size:.65rem;color:#666">Strona ${pi*2+2}/${totalPages} &bull; Kolumny lustrzane</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4cm">
+        ${back.map(rBack).join('')}
+      </div>
+    </div>`;
+  });
 
   const win=window.open('','_blank');
   if(!win){toast('Zezwól na okna popup w przeglądarce');return}
@@ -595,31 +689,10 @@ function doPrint(catId,scope){
     <title>Fiszki – ${h(cat?.name||'')}</title>
     <style>
       @page{size:A4 portrait;margin:1.2cm}
-      body{font-family:-apple-system,'Segoe UI',sans-serif;color:#111;margin:0}
-      .page-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:.75cm;padding-bottom:.4cm;border-bottom:2px solid #333}
-      .page-hd h1{font-size:1rem;margin:0}
-      .page-hd p{font-size:.75rem;color:#666;margin:0;text-align:right}
-      .grid{display:grid;grid-template-columns:1fr 1fr;gap:.5cm}
-      .page-break{page-break-before:always}
-      .hint{font-size:.65rem;color:#999;margin-top:.5cm;text-align:center}
+      *{box-sizing:border-box;margin:0;padding:0}
+      body{font-family:-apple-system,'Segoe UI',sans-serif;color:#111}
     </style>
-  </head><body>
-    <div class="page-hd">
-      <h1>📖 ${h(cat?.name||'')} — Pytania${scope==='unlearned'?' (nieopanowane)':''}</h1>
-      <p>Strona 1 z 2 &bull; ${cards.length} fiszek &bull; ${new Date().toLocaleDateString('pl-PL')}</p>
-    </div>
-    <div class="grid">${frontPage}</div>
-    <div class="hint">▼ Wydrukuj dwustronnie, obracając papier wzdłuż KRÓTSZEJ krawędzi &bull; Następnie przytnij wzdłuż linii siatki</div>
-
-    <div class="page-break">
-      <div class="page-hd">
-        <h1>📖 ${h(cat?.name||'')} — Odpowiedzi</h1>
-        <p>Strona 2 z 2 &bull; Kolumny lustrzane dla druku dwustronnego</p>
-      </div>
-      <div class="grid">${backPage}</div>
-    </div>
-    <script>window.print();<\/script>
-  </body></html>`);
+  </head><body>${html}<script>window.print();<\/script></body></html>`);
   win.document.close();
 }
 
@@ -756,7 +829,12 @@ document.addEventListener('click',e=>{
     }
 
     case 'print-cat': S.catId=el.dataset.id||S.catId;S.modal='print';render();break;
-    case 'do-print': S.modal=null;render();doPrint(S.catId,el.dataset.scope);break;
+    case 'do-print':{
+      const cpp=parseInt(document.querySelector('input[name="cpp"]:checked')?.value||'8');
+      const scope=el.dataset.scope;
+      S.modal=null;render();doPrint(S.catId,scope,cpp);
+      break;
+    }
 
     case 'open-import': S.modal='import';render();break;
     case 'do-import':{
@@ -768,6 +846,16 @@ document.addEventListener('click',e=>{
     case 'export-all': doExport();break;
   }
 });
+
+// radio cpp – podświetlenie wybranej opcji
+document.addEventListener('change',e=>{
+  if(e.target.name!=='cpp')return;
+  document.querySelectorAll('input[name="cpp"]').forEach(r=>{
+    const lbl=r.closest('label');if(!lbl)return;
+    if(r.checked){lbl.style.borderColor='var(--primary)';lbl.style.background='var(--primary-light)';}
+    else{lbl.style.borderColor='var(--border)';lbl.style.background='';}
+  });
+},{capture:true});
 
 // color picker
 document.addEventListener('click',e=>{
